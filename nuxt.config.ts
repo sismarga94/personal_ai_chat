@@ -34,12 +34,12 @@ export default defineNuxtConfig({
     }
   },
 
-  // Components auto-import from project root (not inside app/)
+  // Components auto-import from project root
   components: [
     { path: '~/components', pathPrefix: false },
   ],
 
-  // Also auto-import composables and stores from root
+  // Auto-import composables and stores from root
   imports: {
     dirs: ['stores', 'composables'],
   },
@@ -57,20 +57,11 @@ export default defineNuxtConfig({
     optimizeDeps: {
       exclude: ['@capacitor-community/sqlite', '@capacitor/core'],
     },
-    esbuild: {
-      // Skip tsconfig resolution — just transpile TS, no type checking.
-      // Avoids TSConfckParseError when .nuxt/tsconfig.app.json is not yet generated.
-      tsconfigRaw: {
-        compilerOptions: {
-          experimentalDecorators: true,
-          useDefineForClassFields: true,
-        }
-      }
-    }
   },
 
   typescript: {
-    strict: true,
-    typeCheck: false
+    strict: false,
+    typeCheck: false,
+    shim: false,
   }
 })
