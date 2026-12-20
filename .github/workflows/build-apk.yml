@@ -28,7 +28,10 @@ jobs:
         run: npm install
 
       - name: Prepare Nuxt (generate .nuxt types)
-        run: npx nuxt prepare
+        run: npx nuxt prepare --fail-on-error
+
+      - name: Verify .nuxt directory exists
+        run: ls -la .nuxt/
 
       - name: Generate Nuxt static output
         env:

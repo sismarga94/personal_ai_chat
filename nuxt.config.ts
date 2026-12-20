@@ -54,7 +54,10 @@ export default defineNuxtConfig({
           additionalData: `@use "${resolve(_dirname, 'assets/scss/_variables.scss').replace(/\\/g, '/')}" as *;`
         }
       }
-    }
+    },
+    optimizeDeps: {
+      exclude: ['@capacitor-community/sqlite', '@capacitor/core'],
+    },
   },
 
   typescript: {
