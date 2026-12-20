@@ -115,9 +115,9 @@ export const useChatStore = defineStore('chat', {
 
       try {
         const convId = this.activeConversationId
-        // Read API config from Vite env (injected at build time)
-        const apiKey = (window as any).__GEMINI_API_KEY__ || ''
-        const modelId = (window as any).__GEMINI_MODEL__ || 'gemini-4-hydrogen'
+        // Build-time constants injected by Vite define (vite.config.ts)
+        const apiKey = __GEMINI_API_KEY__
+        const modelId = __GEMINI_MODEL__
 
         const aiMessage = await chatService.sendMessage(
           convId,

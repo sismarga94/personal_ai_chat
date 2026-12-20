@@ -107,7 +107,7 @@ const sidebarOpen = ref(false)
 const messagesContainerRef = ref<HTMLElement | null>(null)
 const deleteTarget = ref<string | null>(null)
 
-const modelName = computed(() => (window as any).__GEMINI_MODEL__ || 'gemini-4-hydrogen')
+const modelName = computed(() => __GEMINI_MODEL__)
 const deleteTargetTitle = computed(() =>
   store.conversations.find(c => c.id === deleteTarget.value)?.title ?? ''
 )
