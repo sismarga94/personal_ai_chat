@@ -1,7 +1,7 @@
 // Message Repository
 // Implements CRUD and search for the messages table.
 
-import { databaseService } from '../sqlite/DatabaseService'
+import { databaseService } from '../database/sqlite/DatabaseService'
 import type { Message, SearchResult } from '../../../types'
 
 interface MessageRow {

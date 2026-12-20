@@ -1,7 +1,7 @@
 // Conversation Repository
 // Implements CRUD for the conversations table.
 
-import { databaseService } from '../sqlite/DatabaseService'
+import { databaseService } from '../database/sqlite/DatabaseService'
 import type { Conversation, ConversationWithLastMessage } from '../../../types'
 
 interface ConversationRow {
