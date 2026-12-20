@@ -58,6 +58,16 @@ export default defineNuxtConfig({
     optimizeDeps: {
       exclude: ['@capacitor-community/sqlite', '@capacitor/core'],
     },
+    esbuild: {
+      // Skip tsconfig resolution — just transpile TS, no type checking.
+      // Avoids TSConfckParseError when .nuxt/tsconfig.app.json is not yet generated.
+      tsconfigRaw: {
+        compilerOptions: {
+          experimentalDecorators: true,
+          useDefineForClassFields: true,
+        }
+      }
+    }
   },
 
   typescript: {
