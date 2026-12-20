@@ -129,7 +129,8 @@ export const useChatStore = defineStore('chat', {
             this.streamingText += chunk
             const idx = this.messages.findIndex(m => m.id === tempAiMsg.id)
             if (idx !== -1) {
-              this.messages[idx] = { ...this.messages[idx], content: this.streamingText }
+              // Direct mutation — avoids full object replacement on every chunk
+              this.messages[idx].content = this.streamingText
             }
           },
           (savedUserMsg) => {

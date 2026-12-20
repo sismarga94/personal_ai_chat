@@ -41,6 +41,27 @@ IMPORTANT RULES:
 
 10. Answer using the user's language whenever possible.`
 
+// Fallback chain when primary model is overloaded (503) or quota-limited (429)
+const FALLBACK_MODELS = ['gemini-3.8']
+
+const RETRY_ATTEMPTS = 2       // retries per model before moving to fallback
+const RETRY_DELAY_MS = 2000    // 2s between retries
+
+function isRetryableError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err)
+  return (
+    msg.includes('503') ||
+    msg.toLowerCase().includes('high demand') ||
+    msg.toLowerCase().includes('overloaded') ||
+    msg.includes('429') ||
+    msg.toLowerCase().includes('quota')
+  )
+}
+
+async function wait(ms: number) {
+  return new Promise(r => setTimeout(r, ms))
+}
+
 export class GeminiProvider {
   private client: GoogleGenAI | null = null
   private modelId: string
@@ -57,13 +78,13 @@ export class GeminiProvider {
     this.apiKey = options.apiKey
     this.modelId = options.modelId ?? 'gemini-4-hydrogen'
     this.maxOutputTokens = options.maxOutputTokens ?? 8192
-    this.timeoutMs = options.timeoutMs ?? 60_000
+    this.timeoutMs = options.timeoutMs ?? 90_000
   }
 
   private getClient(): GoogleGenAI {
     if (!this.client) {
       if (!this.apiKey) {
-        throw new Error('Gemini API key is not configured. Please set GEMINI_API_KEY in your .env file.')
+        throw new Error('Gemini API key is not configured. Please set GEMINI_API_KEY.')
       }
       this.client = new GoogleGenAI({ apiKey: this.apiKey })
     }
@@ -71,42 +92,8 @@ export class GeminiProvider {
   }
 
   /**
-   * Sends a message with full conversation history and optional historical context injection.
-   * Returns the complete response text.
-   */
-  async sendMessage(request: GeminiRequest): Promise<GeminiResponse> {
-    const client = this.getClient()
-    const contents = this._buildContents(request)
-
-    const config: GenerateContentConfig = {
-      systemInstruction: request.systemInstruction || SYSTEM_INSTRUCTION,
-      maxOutputTokens: this.maxOutputTokens,
-    }
-
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Request timeout')), this.timeoutMs)
-    )
-
-    const responsePromise = client
-      .models
-      .generateContent({
-        model: this.modelId,
-        contents,
-        config,
-      })
-
-    const response = await Promise.race([responsePromise, timeoutPromise])
-    const text = response.text ?? ''
-
-    return {
-      content: text,
-      finishReason: response.candidates?.[0]?.finishReason?.toString(),
-    }
-  }
-
-  /**
-   * Sends a message and streams the response.
-   * Calls onChunk for each text chunk, calls onDone when complete.
+   * Streaming send with fallback chain.
+   * Tries primary model RETRY_ATTEMPTS times, then falls back to FALLBACK_MODELS in order.
    */
   async sendMessageStream(
     request: GeminiRequest,
@@ -114,81 +101,148 @@ export class GeminiProvider {
     onDone: (fullText: string) => void,
     onError: (err: Error) => void
   ): Promise<void> {
-    try {
-      const client = this.getClient()
-      const contents = this._buildContents(request)
+    const chain = [this.modelId, ...FALLBACK_MODELS.filter(m => m !== this.modelId)]
+    let fullText = ''
 
-      const config: GenerateContentConfig = {
-        systemInstruction: request.systemInstruction || SYSTEM_INSTRUCTION,
-        maxOutputTokens: this.maxOutputTokens,
-      }
+    for (let mi = 0; mi < chain.length; mi++) {
+      const model = chain[mi]
+      let lastErr: Error | null = null
 
-      const response = await client.models.generateContentStream({
-        model: this.modelId,
-        contents,
-        config,
-      })
-
-      let fullText = ''
-      for await (const chunk of response) {
-        const text = chunk.text ?? ''
-        if (text) {
-          fullText += text
-          onChunk(text)
+      for (let attempt = 0; attempt < RETRY_ATTEMPTS; attempt++) {
+        try {
+          fullText = ''
+          await this._streamWithModel(model, request, (chunk) => {
+            fullText += chunk
+            onChunk(chunk)
+          })
+          onDone(fullText)
+          return // success
+        } catch (err) {
+          lastErr = err instanceof Error ? err : new Error(String(err))
+          if (isRetryableError(lastErr)) {
+            const isLastAttempt = attempt === RETRY_ATTEMPTS - 1
+            const isLastModel = mi === chain.length - 1
+            if (isLastAttempt && isLastModel) break
+            if (isLastAttempt) {
+              console.warn(`[Gemini] ${model} overloaded after ${RETRY_ATTEMPTS} attempts — trying ${chain[mi + 1]}`)
+              break // move to next model
+            }
+            console.warn(`[Gemini] ${model} overloaded — retry ${attempt + 1}/${RETRY_ATTEMPTS} in ${RETRY_DELAY_MS}ms`)
+            await wait(RETRY_DELAY_MS)
+          } else {
+            // Non-retryable error (auth, bad request, etc) — fail immediately
+            onError(lastErr)
+            return
+          }
         }
       }
-      onDone(fullText)
-    } catch (err) {
-      onError(err instanceof Error ? err : new Error(String(err)))
+    }
+
+    onError(new Error(
+      'Gemini is currently experiencing high demand. Please try again in a moment.'
+    ))
+  }
+
+  private async _streamWithModel(
+    model: string,
+    request: GeminiRequest,
+    onChunk: (text: string) => void
+  ): Promise<void> {
+    const client = this.getClient()
+    const contents = this._buildContents(request)
+    const config: GenerateContentConfig = {
+      systemInstruction: request.systemInstruction || SYSTEM_INSTRUCTION,
+      maxOutputTokens: this.maxOutputTokens,
+    }
+
+    const response = await client.models.generateContentStream({ model, contents, config })
+
+    for await (const chunk of response) {
+      const text = chunk.text ?? ''
+      if (text) onChunk(text)
     }
   }
 
   /**
-   * Builds the contents array for the Gemini API from request data.
-   * If historical context is provided, it's injected as a user message
-   * before the actual current turn history.
+   * Non-streaming send with same fallback chain.
    */
+  async sendMessage(request: GeminiRequest): Promise<GeminiResponse> {
+    const chain = [this.modelId, ...FALLBACK_MODELS.filter(m => m !== this.modelId)]
+
+    for (let mi = 0; mi < chain.length; mi++) {
+      const model = chain[mi]
+
+      for (let attempt = 0; attempt < RETRY_ATTEMPTS; attempt++) {
+        try {
+          const client = this.getClient()
+          const contents = this._buildContents(request)
+          const config: GenerateContentConfig = {
+            systemInstruction: request.systemInstruction || SYSTEM_INSTRUCTION,
+            maxOutputTokens: this.maxOutputTokens,
+          }
+
+          const timeoutPromise = new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('Request timeout')), this.timeoutMs)
+          )
+
+          const response = await Promise.race([
+            client.models.generateContent({ model, contents, config }),
+            timeoutPromise,
+          ])
+
+          return {
+            content: response.text ?? '',
+            finishReason: response.candidates?.[0]?.finishReason?.toString(),
+          }
+        } catch (err) {
+          const error = err instanceof Error ? err : new Error(String(err))
+          if (isRetryableError(error)) {
+            const isLastAttempt = attempt === RETRY_ATTEMPTS - 1
+            const isLastModel = mi === chain.length - 1
+            if (isLastAttempt && isLastModel) break
+            if (isLastAttempt) {
+              console.warn(`[Gemini] ${model} overloaded — trying ${chain[mi + 1]}`)
+              break
+            }
+            console.warn(`[Gemini] ${model} retry ${attempt + 1}/${RETRY_ATTEMPTS}`)
+            await wait(RETRY_DELAY_MS)
+          } else {
+            throw error
+          }
+        }
+      }
+    }
+
+    throw new Error('Gemini is currently experiencing high demand. Please try again in a moment.')
+  }
+
   private _buildContents(request: GeminiRequest): Content[] {
     const contents: Content[] = []
 
-    // Inject historical context as a user-turn context message
     if (request.contextInjection) {
       contents.push({
         role: 'user',
-        parts: [{
-          text: `[HISTORICAL CONTEXT — retrieved from previous conversations]\n\n${request.contextInjection}\n\n[END OF HISTORICAL CONTEXT]\n\nPlease use the above historical context when answering my next message.`
-        }]
+        parts: [{ text: `[HISTORICAL CONTEXT — retrieved from previous conversations]\n\n${request.contextInjection}\n\n[END OF HISTORICAL CONTEXT]\n\nPlease use the above historical context when answering my next message.` }]
       })
-      // Model acknowledgment
       contents.push({
         role: 'model',
         parts: [{ text: 'Understood. I have reviewed the historical context and will use it to inform my response.' }]
       })
     }
 
-    // Add current conversation history
     for (const msg of request.history) {
-      contents.push({
-        role: msg.role,
-        parts: msg.parts,
-      })
+      contents.push({ role: msg.role, parts: msg.parts })
     }
 
-    // Add the current user message
-    contents.push({
-      role: 'user',
-      parts: [{ text: request.userMessage }]
-    })
+    contents.push({ role: 'user', parts: [{ text: request.userMessage }] })
 
     return contents
   }
 
-  get model(): string {
-    return this.modelId
-  }
+  get model(): string { return this.modelId }
 }
 
-// Factory — creates a new instance per unique apiKey+model combination.
+// Factory — one instance per apiKey+model combo
 const _instances = new Map<string, GeminiProvider>()
 
 export function getGeminiProvider(config: { apiKey: string; modelId?: string }): GeminiProvider {
