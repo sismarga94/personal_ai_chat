@@ -25,36 +25,32 @@ jobs:
           java-version: '17'
 
       - name: Install dependencies
-        working-directory: personal-ai-chat
         run: npm install
 
       - name: Generate Nuxt static output
-        working-directory: personal-ai-chat
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: npm run generate
 
       - name: Add Android platform (if not present)
-        working-directory: personal-ai-chat
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
           fi
 
       - name: Sync Capacitor
-        working-directory: personal-ai-chat
         run: npx cap sync android
 
       - name: Accept Android SDK licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
       - name: Build debug APK
-        working-directory: personal-ai-chat/android
+        working-directory: android
         run: ./gradlew assembleDebug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: personal-ai-chat-debug
-          path: personal-ai-chat/android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 7
