@@ -17,11 +17,12 @@ html, body {
   color: $color-text;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  overflow: hidden;
+  overflow: hidden; /* intentional — scroll is handled per-container */
 }
 
-#__nuxt {
+html, body, #__nuxt {
   height: 100%;
+  max-height: 100dvh;
 }
 
 /* =============================================

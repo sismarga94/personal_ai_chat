@@ -5,7 +5,7 @@
 
 export default defineNuxtPlugin(async () => {
   try {
-    const { databaseService } = await import('../../infrastructure/database/sqlite/DatabaseService')
+    const { databaseService } = await import('../infrastructure/database/sqlite/DatabaseService')
     await databaseService.init()
     console.log('[Plugin] SQLite database initialized')
   } catch (err) {
