@@ -1,8 +1,9 @@
 // SQLite Database Service
 // Handles initialization, migration, and provides query/execute primitives.
 // Uses @capacitor-community/sqlite via Capacitor bridge.
+// All Capacitor imports are dynamic so this module is safe to import during SSG build.
 
-import { CapacitorSQLite, SQLiteConnection, SQLiteDBConnection } from '@capacitor-community/sqlite'
+import type { SQLiteConnection, SQLiteDBConnection } from '@capacitor-community/sqlite'
 import { migrations } from '../migrations/migrations'
 
 const DB_NAME = 'personal_ai_chat'
@@ -24,7 +25,8 @@ class DatabaseService {
 
   private async _doInit(): Promise<void> {
     try {
-      this.sqlite = new SQLiteConnection(CapacitorSQLite)
+      const { CapacitorSQLite, SQLiteConnection: SQLiteConn } = await import('@capacitor-community/sqlite')
+      this.sqlite = new SQLiteConn(CapacitorSQLite)
 
       // Check if WebView environment needs Jeep-SQLite
       const platform = (await import('@capacitor/core')).Capacitor.getPlatform()
