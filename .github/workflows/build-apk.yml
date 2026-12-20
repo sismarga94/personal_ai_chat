@@ -25,24 +25,12 @@ jobs:
           java-version: '17'
 
       - name: Install dependencies
-        run: |
-          npm cache clean --force
-          npm install
+        run: npm install
 
-      - name: Build Nuxt SPA
+      - name: Build Vite SPA
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          NITRO_PRESET: static
-        run: npx nuxt build
-
-      - name: Copy output to dist/
-        run: |
-          mkdir -p dist
-          if [ -d ".output/public" ]; then
-            cp -r .output/public/. dist/
-            echo "Copied from .output/public"
-          fi
-          ls -la dist/
+        run: npx vite build
 
       - name: Add Android platform
         run: |

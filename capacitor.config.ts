@@ -1,4 +1,3 @@
-// Capacitor configuration
 import { CapacitorConfig } from '@capacitor/cli'
 
 const config: CapacitorConfig = {
@@ -10,12 +9,8 @@ const config: CapacitorConfig = {
   },
   plugins: {
     CapacitorSQLite: {
-      iosDatabaseLocation: 'Library/CapacitorDatabase',
-      iosIsEncryption: false,
       androidIsEncryption: false,
-      electronWindowsLocation: 'C:\\ProgramData\\CapacitorDatabases',
-      electronMacLocation: '/Users/Shared/CapacitorDatabases',
-      electronLinuxLocation: 'Databases'
+      iosIsEncryption: false,
     }
   }
 }

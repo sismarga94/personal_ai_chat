@@ -1,10 +1,6 @@
 // Pinia Chat Store
-// Reactive state for the entire chat UI.
-// All mutations go through actions — components never call services directly.
-
 import { defineStore } from 'pinia'
 import { chatService, ConversationLimitError } from '../application/services/ChatService'
-import { databaseService } from '../infrastructure/database/sqlite/DatabaseService'
 import type { ConversationWithLastMessage, UIMessage, ChatStatus } from '../types'
 
 interface ChatState {
@@ -43,26 +39,16 @@ export const useChatStore = defineStore('chat', {
   },
 
   actions: {
-    // ─── Init ──────────────────────────────────────────────────────────────────
-    async initDatabase() {
-      if (this.dbReady) return
-      await databaseService.init()
-      this.dbReady = true
-    },
-
     async loadConversations() {
-      await this.initDatabase()
       this.conversations = await chatService.getConversations()
     },
 
-    // ─── Conversation ─────────────────────────────────────────────────────────
     async selectConversation(id: string) {
       this.activeConversationId = id
       this.messages = []
       this.error = null
       this.streamingText = ''
       this.status = 'idle'
-
       const msgs = await chatService.getMessages(id)
       this.messages = msgs.map(m => ({ ...m }))
     },
@@ -97,7 +83,6 @@ export const useChatStore = defineStore('chat', {
       this.limitError = false
     },
 
-    // ─── Messaging ────────────────────────────────────────────────────────────
     async sendMessage(content: string) {
       if (!this.activeConversationId) return
       if (this.isSending) return
@@ -107,7 +92,6 @@ export const useChatStore = defineStore('chat', {
       this.status = 'sending'
       this.streamingText = ''
 
-      // Optimistically add user message to UI immediately
       const tempUserMsg: UIMessage = {
         id: `temp-user-${Date.now()}`,
         conversationId: this.activeConversationId,
@@ -118,7 +102,6 @@ export const useChatStore = defineStore('chat', {
       }
       this.messages.push(tempUserMsg)
 
-      // Placeholder for streaming AI response
       const tempAiMsg: UIMessage = {
         id: `temp-ai-${Date.now()}`,
         conversationId: this.activeConversationId,
@@ -132,17 +115,15 @@ export const useChatStore = defineStore('chat', {
 
       try {
         const convId = this.activeConversationId
-
-        const config = useRuntimeConfig()
-        const apiKey = config.public.geminiApiKey as string
-        const modelId = (config.public.geminiModel as string) || 'gemini-4-hydrogen'
+        // Read API config from Vite env (injected at build time)
+        const apiKey = (window as any).__GEMINI_API_KEY__ || ''
+        const modelId = (window as any).__GEMINI_MODEL__ || 'gemini-4-hydrogen'
 
         const aiMessage = await chatService.sendMessage(
           convId,
           content.trim(),
           apiKey,
           modelId,
-          // onChunk — update streaming placeholder
           (chunk: string) => {
             this.status = 'streaming'
             this.streamingText += chunk
@@ -151,7 +132,6 @@ export const useChatStore = defineStore('chat', {
               this.messages[idx] = { ...this.messages[idx], content: this.streamingText }
             }
           },
-          // onUserMessageSaved — replace temp user msg with persisted one
           (savedUserMsg) => {
             const idx = this.messages.findIndex(m => m.id === tempUserMsg.id)
             if (idx !== -1) {
@@ -160,7 +140,6 @@ export const useChatStore = defineStore('chat', {
           }
         )
 
-        // Replace temp AI message with persisted one
         const aiIdx = this.messages.findIndex(m => m.id === tempAiMsg.id)
         if (aiIdx !== -1) {
           this.messages[aiIdx] = { ...aiMessage, isStreaming: false }
@@ -171,7 +150,6 @@ export const useChatStore = defineStore('chat', {
         await this.loadConversations()
 
       } catch (err) {
-        // On error: remove temp AI placeholder, keep user message in UI
         this.messages = this.messages.filter(m => m.id !== tempAiMsg.id)
         this.error = err instanceof Error ? err.message : 'Failed to get AI response'
         this.status = 'error'
