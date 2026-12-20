@@ -24,9 +24,6 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install dependencies
         working-directory: personal-ai-chat
         run: npm install
@@ -47,6 +44,9 @@ jobs:
       - name: Sync Capacitor
         working-directory: personal-ai-chat
         run: npx cap sync android
+
+      - name: Accept Android SDK licenses
+        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
       - name: Build debug APK
         working-directory: personal-ai-chat/android
