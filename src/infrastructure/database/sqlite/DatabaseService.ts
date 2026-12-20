@@ -1,7 +1,6 @@
 // SQLite Database Service
-// Handles initialization, migration, and provides query/execute primitives.
 // Uses @capacitor-community/sqlite via Capacitor bridge.
-// All Capacitor imports are dynamic so this module is safe to import during SSG build.
+// All Capacitor imports are dynamic so this module is safe at build time.
 
 import type { SQLiteConnection, SQLiteDBConnection } from '@capacitor-community/sqlite'
 import { migrations } from '../migrations/migrations'
@@ -18,7 +17,6 @@ class DatabaseService {
   async init(): Promise<void> {
     if (this.initialized) return
     if (this.initPromise) return this.initPromise
-
     this.initPromise = this._doInit()
     return this.initPromise
   }
@@ -28,19 +26,6 @@ class DatabaseService {
       const { CapacitorSQLite, SQLiteConnection: SQLiteConn } = await import('@capacitor-community/sqlite')
       this.sqlite = new SQLiteConn(CapacitorSQLite)
 
-      // Check if WebView environment needs Jeep-SQLite
-      const platform = (await import('@capacitor/core')).Capacitor.getPlatform()
-      if (platform === 'web') {
-        // For web/dev environment — use in-memory fallback
-        const { JeepSqlite } = await import('jeep-sqlite/dist/components/jeep-sqlite')
-        customElements.define('jeep-sqlite', JeepSqlite)
-        const jeepEl = document.createElement('jeep-sqlite')
-        document.body.appendChild(jeepEl)
-        await customElements.whenDefined('jeep-sqlite')
-        await this.sqlite.initWebStore()
-      }
-
-      const consistency = await this.sqlite.checkConnectionsConsistency()
       const isConn = (await this.sqlite.isConnection(DB_NAME, false)).result
 
       if (isConn) {
@@ -67,33 +52,34 @@ class DatabaseService {
   private async _runMigrations(): Promise<void> {
     if (!this.db) throw new Error('DB not open')
 
-    // Get current version
+    // Get current schema version
     let currentVersion = 0
     try {
       const res = await this.db.query('SELECT MAX(version) as v FROM db_version')
       currentVersion = res.values?.[0]?.v ?? 0
     } catch {
-      // db_version table may not exist yet — will be created in migration 1
       currentVersion = 0
     }
 
-    // Run pending migrations in order
     for (const migration of migrations) {
       if (migration.version <= currentVersion) continue
 
       console.log(`[DB] Running migration v${migration.version}: ${migration.name}`)
-      try {
-        await this.db.execute('BEGIN TRANSACTION')
-        for (const sql of migration.up) {
-          await this.db.execute(sql)
+
+      // Build a set of statements for this migration
+      const statements = [
+        ...migration.up.map(sql => ({ statement: sql, values: [] })),
+        {
+          statement: `INSERT OR REPLACE INTO db_version(version) VALUES (?)`,
+          values: [migration.version]
         }
-        await this.db.execute(
-          `INSERT OR REPLACE INTO db_version(version) VALUES (${migration.version})`
-        )
-        await this.db.execute('COMMIT')
-        console.log(`[DB] Migration v${migration.version} complete`)
+      ]
+
+      try {
+        // executeSet runs all statements; set transaction:true for atomicity
+        const result = await this.db.executeSet(statements as any, true)
+        console.log(`[DB] Migration v${migration.version} done`, result)
       } catch (err) {
-        await this.db.execute('ROLLBACK')
         throw new Error(`Migration v${migration.version} failed: ${err}`)
       }
     }
@@ -113,18 +99,9 @@ class DatabaseService {
     await this.db!.run(sql, params as never[])
   }
 
-  async executeInTransaction(operations: Array<() => Promise<void>>): Promise<void> {
+  async executeSet(statements: Array<{ statement: string; values: unknown[] }>): Promise<void> {
     await this.ensureReady()
-    await this.db!.execute('BEGIN TRANSACTION')
-    try {
-      for (const op of operations) {
-        await op()
-      }
-      await this.db!.execute('COMMIT')
-    } catch (err) {
-      await this.db!.execute('ROLLBACK')
-      throw err
-    }
+    await this.db!.executeSet(statements as any, true)
   }
 
   private async ensureReady(): Promise<void> {
@@ -144,5 +121,4 @@ class DatabaseService {
   }
 }
 
-// Singleton instance
 export const databaseService = new DatabaseService()
