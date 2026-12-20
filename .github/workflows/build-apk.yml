@@ -28,19 +28,18 @@ jobs:
         run: npm install
 
       - name: Prepare Nuxt (.nuxt types)
-        run: npx nuxt prepare
-
-      - name: Verify .nuxt tsconfig exists
         run: |
+          npx nuxt prepare
+          echo "Exit code: $?"
           echo "=== .nuxt contents ==="
           ls -la .nuxt/ || echo ".nuxt dir missing!"
           echo "=== tsconfig.app.json ==="
-          cat .nuxt/tsconfig.app.json || echo "tsconfig.app.json missing!"
+          cat .nuxt/tsconfig.app.json || echo "tsconfig.app.json MISSING after prepare!"
 
       - name: Generate Nuxt static output
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: npm run generate
+        run: npx nuxt generate
 
       - name: Add Android platform
         run: |
