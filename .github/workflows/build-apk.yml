@@ -29,43 +29,6 @@ jobs:
           npm cache clean --force
           npm install
 
-      - name: Prepare Nuxt (.nuxt types)
-        run: npx nuxt prepare
-
-      - name: Ensure .nuxt/tsconfig.app.json exists
-        run: |
-          mkdir -p .nuxt
-          if [ ! -f ".nuxt/tsconfig.app.json" ]; then
-            echo "tsconfig.app.json not found, creating stub..."
-            cat > .nuxt/tsconfig.app.json << 'EOF'
-          {
-            "compilerOptions": {
-              "forceConsistentCasingInFileNames": true,
-              "strict": false,
-              "noEmit": true,
-              "target": "ESNext",
-              "module": "ESNext",
-              "moduleResolution": "bundler",
-              "allowJs": true,
-              "jsx": "preserve",
-              "jsxImportSource": "vue",
-              "baseUrl": "..",
-              "paths": {}
-            },
-            "include": [
-              "../**/*"
-            ],
-            "exclude": [
-              "../node_modules"
-            ]
-          }
-          EOF
-            echo "Stub tsconfig.app.json created."
-          else
-            echo "tsconfig.app.json exists."
-            cat .nuxt/tsconfig.app.json
-          fi
-
       - name: Generate Nuxt static output
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -86,9 +49,6 @@ jobs:
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug
-
-      - name: List APK output (debug)
-        run: find android/app/build/outputs -name "*.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
