@@ -10,7 +10,8 @@
     "postinstall": "nuxt prepare",
     "cap:add:android": "npx cap add android",
     "cap:sync": "nuxt generate && npx cap sync android",
-    "cap:open": "npx cap open android"
+    "cap:open": "npx cap open android",
+    "build:spa": "vite build --outDir dist --emptyOutDir"
   },
   "dependencies": {
     "@capacitor-community/sqlite": "^6.0.2",

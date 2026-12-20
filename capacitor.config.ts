@@ -4,7 +4,7 @@ import { CapacitorConfig } from '@capacitor/cli'
 const config: CapacitorConfig = {
   appId: 'com.personal.aichat',
   appName: 'Personal AI Chat',
-  webDir: '.output/public',
+  webDir: 'dist',
   server: {
     androidScheme: 'https'
   },

@@ -29,10 +29,20 @@ jobs:
           npm cache clean --force
           npm install
 
-      - name: Generate Nuxt static output
+      - name: Build Nuxt SPA
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: npx nuxt generate
+          NITRO_PRESET: static
+        run: npx nuxt build
+
+      - name: Copy output to dist/
+        run: |
+          mkdir -p dist
+          if [ -d ".output/public" ]; then
+            cp -r .output/public/. dist/
+            echo "Copied from .output/public"
+          fi
+          ls -la dist/
 
       - name: Add Android platform
         run: |

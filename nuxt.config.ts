@@ -8,6 +8,13 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   ssr: false,
 
+  // Output to dist/ for Capacitor
+  nitro: {
+    output: {
+      publicDir: 'dist'
+    }
+  },
+
   modules: [
     '@pinia/nuxt',
   ],
