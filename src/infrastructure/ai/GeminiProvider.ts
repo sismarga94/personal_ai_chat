@@ -41,8 +41,8 @@ IMPORTANT RULES:
 
 10. Answer using the user's language whenever possible.`
 
-// Fallback chain when primary model is overloaded (503) or quota-limited (429)
-const FALLBACK_MODELS = ['gemini-3.8']
+// Fallback chain: gemini-4-hydrogen → gemini-3.8-flash on 503/429
+const FALLBACK_MODELS = ['gemini-3.8-flash']
 
 const RETRY_ATTEMPTS = 2       // retries per model before moving to fallback
 const RETRY_DELAY_MS = 2000    // 2s between retries
@@ -143,6 +143,18 @@ export class GeminiProvider {
     ))
   }
 
+  private _buildConfig(model: string): GenerateContentConfig {
+    const config: GenerateContentConfig = {
+      systemInstruction: SYSTEM_INSTRUCTION,
+      maxOutputTokens: this.maxOutputTokens,
+    }
+    // Enable medium thinking for Hydrogen model only
+    if (model === 'gemini-4-hydrogen') {
+      (config as any).thinkingConfig = { thinkingBudget: 8192 } // medium ~8k tokens
+    }
+    return config
+  }
+
   private async _streamWithModel(
     model: string,
     request: GeminiRequest,
@@ -150,10 +162,7 @@ export class GeminiProvider {
   ): Promise<void> {
     const client = this.getClient()
     const contents = this._buildContents(request)
-    const config: GenerateContentConfig = {
-      systemInstruction: request.systemInstruction || SYSTEM_INSTRUCTION,
-      maxOutputTokens: this.maxOutputTokens,
-    }
+    const config = this._buildConfig(model)
 
     const response = await client.models.generateContentStream({ model, contents, config })
 
@@ -176,10 +185,7 @@ export class GeminiProvider {
         try {
           const client = this.getClient()
           const contents = this._buildContents(request)
-          const config: GenerateContentConfig = {
-            systemInstruction: request.systemInstruction || SYSTEM_INSTRUCTION,
-            maxOutputTokens: this.maxOutputTokens,
-          }
+          const config = this._buildConfig(model)
 
           const timeoutPromise = new Promise<never>((_, reject) =>
             setTimeout(() => reject(new Error('Request timeout')), this.timeoutMs)
