@@ -1,0 +1,38 @@
+// CSS Variables / Design Tokens
+$color-bg: #0f1117;
+$color-surface: #1a1d27;
+$color-surface-2: #22263a;
+$color-border: #2e3348;
+$color-text: #e8eaf0;
+$color-text-muted: #8b92a9;
+$color-text-dim: #5a6072;
+$color-accent: #4f8ef7;
+$color-accent-hover: #3a7de8;
+$color-user-bubble: #1e3a5f;
+$color-ai-bubble: #1a1d27;
+$color-error: #e05252;
+$color-success: #4caf84;
+$color-warning: #d4a017;
+
+$font-family: -apple-system, 'Segoe UI', system-ui, sans-serif;
+$font-size-base: 15px;
+$font-size-sm: 13px;
+$font-size-xs: 12px;
+$font-size-lg: 17px;
+
+$radius-sm: 6px;
+$radius-md: 12px;
+$radius-lg: 20px;
+
+$spacing-xs: 4px;
+$spacing-sm: 8px;
+$spacing-md: 16px;
+$spacing-lg: 24px;
+$spacing-xl: 32px;
+
+$transition-fast: 0.15s ease;
+$transition-normal: 0.25s ease;
+
+$sidebar-width: 280px;
+$header-height: 56px;
+$input-area-height: 80px;
